@@ -1,0 +1,26 @@
+servers:
+  children:
+    serweryweb:
+      vars:
+        ansible_connection: ssh
+      hosts:
+        agh.private:
+          ansible_host: 192.168.122.68
+          ansible_become: true
+          ansible_ssh_user: user
+          ansible_ssh_pass: Zaq12wsx
+          ansible_become_password: Zaq12wsx
+        winsrv.private:
+          ansible_host: 192.168.122.149
+          ansible_connection: ssh
+          ansible_shell_type: powershell
+          ansible_ssh_user: Administrator
+          ansible_ssh_pass: Zaq12wsx
+local:
+  children:
+    moj_pc:
+      hosts:
+        ansible1:
+          ansible_host: localhost
+          ansible_connection: local
+          ansible_become: false

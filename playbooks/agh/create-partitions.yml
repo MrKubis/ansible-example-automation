@@ -1,0 +1,28 @@
+- name: Utworzenie woluminu 'adg_vg'
+  community.general.lvg:
+    vg: adg_vg
+    pvs: "{{ lvm_devices }}"
+- name: Utworzenie woluminu logicznego 'adg_lv'
+  community.general.lvol:
+    vg: adg_vg
+    lv: adg_lv
+    size: 100%FREE
+    opts: "--type raid1"
+- name: Formatowanie woluminu do systemu ext4
+  community.general.filesystem:
+    fstype: ext4
+    dev: /dev/adg_vg/adg_lv
+
+- name: Utworzenie katalogu montażowego
+  ansible.builtin.file:
+    path: "{{ mount_path }}"
+    state: directory
+    mode: '0755'
+
+- name: Zamontowanie woluminu do katalogu montażowego
+  ansible.posix.mount:
+    path: "{{ mount_path }}"
+    src: /dev/adg_vg/adg_lv
+    fstype: ext4
+    state: mounted
+
