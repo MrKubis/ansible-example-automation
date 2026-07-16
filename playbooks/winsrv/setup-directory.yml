@@ -1,0 +1,15 @@
+- name: Utworzenie katalogu głównego 'Projekty'
+  ansible.windows.win_file:
+    path: F:\Projekty
+    state: directory
+- name: Utworzenie katalogu
+  ansible.windows.win_file:
+    path: F:\Projekty\{{ directory_name }}
+    state: directory
+- name: Nadanie uprawnień dla członków grupy
+  ansible.windows.win_acl:
+      path: F:\Projekty\{{ directory_name }}
+      user: "{{ group_name }}"
+      type: allow
+      state: present
+      rights: FullControl

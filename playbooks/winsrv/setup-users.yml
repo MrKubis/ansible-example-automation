@@ -1,0 +1,19 @@
+- name: Dodawanie Użytkowników
+  ansible.windows.win_user:
+    name: "{{ item.name }}"
+    password: "{{ item.password }}"
+    state: present
+  loop: "{{ users_to_add }}"
+
+- name: Dodawanie Grupy {{ group_name }}
+  ansible.windows.win_group:
+    name: "{{ group_name }}"
+
+- name: Dodanie użytkownikowników do grupy
+  ansible.windows.win_group:
+    name: "{{ group_name }}"
+    members:
+      add:
+        - "{{ item.name }}"
+  loop: "{{ users_to_add }}"
+

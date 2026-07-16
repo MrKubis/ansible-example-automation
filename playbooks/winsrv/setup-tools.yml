@@ -1,0 +1,4 @@
+- name: Instalacja wskazanych narzędzi
+  win_chocolatey:
+    name: "{{ item }}"
+  loop: "{{ install_tools }}"

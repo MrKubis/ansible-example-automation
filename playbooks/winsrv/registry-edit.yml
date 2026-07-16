@@ -1,0 +1,7 @@
+- name: Zablokuj usuwanie drukarek dla wszystkich użytkowników (nie-administratorów) na poziomie komputera
+  ansible.windows.win_regedit:
+    path: HKLM:\Software\Policies\Microsoft\Windows NT\Printers
+    name: NoDeletePrinter
+    data: 1
+    type: dword
+    state: present

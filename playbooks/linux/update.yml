@@ -1,0 +1,40 @@
+---
+- name: Playbook Aktualizujący paczki dla menedżera apt
+  hosts: agh.private
+  gather_facts: yes
+  become: true
+  vars:
+    discord_webhook_id: 1526874958918062082
+    discord_webhook_token: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          35376565623833396133613630376162643564623665373038346362313138383966663734383636
+          3939633665356434333364613331616132613337643561370a356563386532303233626332396364
+          36383330636536393965623633393466363763363761366165323139616332353161353264623135
+          3062643536353363300a396366393232366231366535633535306331663933666163343738316334
+          34353838396634376534386236393232393535656439303861623534323239373035306233396436
+          35363731363366303866383037346364393166326230356533383435613663363031323237643335
+          65316431326463303861333333356165316633613033333630636166653930656534396134666239
+          65353464633862353539
+
+  tasks:
+    - name : Proces aktualizowania apt
+      block:
+      - name: Ulepsz wszystkie paczki do najnowszej wersji
+        ansible.builtin.apt:
+          name: "*"
+          state: latest
+      rescue:
+        - name: Powiadomienie na Discord o niepowodzeniu
+          community.general.discord:
+            webhook_id: "{{ discord_webhook_id }}"
+            webhook_token: "{{ discord_webhook_token }}"
+            username: "Ansible bot"
+            content: "UWAGA! Proces aktualizowania paczek apt nie powiódł się :("
+            embeds:
+              - title: "Raport awarii aktualizacji paczek apt"
+          delegate_to: localhost
+          become: false
+          no_log: true
+        - name: Zwrócenie błędu playbooka
+          ansible.builtin.fail:
+            msg: "Proces aktualizowania paczek apt nie powiódł się. Wysłano powiadomienie"

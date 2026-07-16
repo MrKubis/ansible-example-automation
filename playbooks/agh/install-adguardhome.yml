@@ -9,7 +9,7 @@
     dest: /adguardhome
     owner: user
     mode: '0755'
-
+    remote_src: true
 - name: Uruchomienie AdGuardhome
-  ansible.builtin.command: /adguardhome/AdguardHome/AdguardHome -s install
+  ansible.builtin.command: /adguardhome/AdGuardHome/AdGuardHome -s install
 

@@ -1,0 +1,74 @@
+---
+- name: Sprawdzanie, czy pula dyskowa istnieje
+  ansible.windows.win_shell: |
+    if (Get-StoragePool -FriendlyName "{{ pool_name }}" -ErrorAction SilentlyContinue) {
+      Write-Output "true"
+    } else {
+      Write-Output "false"
+    }
+  register: winsrv_pool_check
+  changed_when: false
+
+- name: Utworzenie puli dyskowej i warstw (tylko przy pierwszym uruchomieniu)
+  when: "'false' in winsrv_pool_check.stdout"
+  block:
+    - name: Liczenie dyskow do puli
+      ansible.windows.win_shell: |
+        (Get-PhysicalDisk | Where-Object CanPool -eq $true).Count
+      register: winsrv_poolable_count
+      changed_when: false
+
+    - name: Sprawdzenie ilosci dysków
+      ansible.builtin.assert:
+        that:
+          - winsrv_poolable_count.stdout | trim | int == 4
+        fail_msg: "Minimalna liczba dysków potrzebnych to 4"
+        success_msg: "4 dyski gotowe do utworzenia puli."
+
+    - name: Ustal unikalny identyfikator lokalnego podsystemu Storage Spaces
+      ansible.windows.win_shell: |
+        (Get-StorageSubSystem).UniqueId
+      register: winsrv_subsystem_id
+      changed_when: false
+
+    - name: Utworzenie puli dyskowej
+      ansible.windows.win_shell: |
+        $disks = Get-PhysicalDisk | Where-Object CanPool -eq $true
+        New-StoragePool -FriendlyName "{{ pool_name }}" `
+          -StorageSubSystemUniqueId "{{ winsrv_subsystem_id.stdout | trim }}" `
+          -PhysicalDisks $disks
+
+    - name: Przypisanie dwóch dysków SSD
+      ansible.windows.win_shell: |
+        $disks = Get-StoragePool -FriendlyName "{{ pool_name }}" | Get-PhysicalDisk | Sort-Object DeviceId
+        $disks[0..1] | Set-PhysicalDisk -MediaType SSD
+
+    - name: Przypisanie dwóch dysków HDD
+      ansible.windows.win_shell: |
+        $disks = Get-StoragePool -FriendlyName "{{ pool_name }}" | Get-PhysicalDisk | Sort-Object DeviceId
+        $disks[2..3] | Set-PhysicalDisk -MediaType HDD
+
+    - name: Utworzenie warstwy SSD
+      ansible.windows.win_shell: |
+        New-StorageTier -StoragePoolFriendlyName "{{ pool_name }}" `
+          -FriendlyName "{{ ssd_tier_name }}" -MediaType SSD
+
+    - name: Utworzenie warstwy HDD
+      ansible.windows.win_shell: |
+        New-StorageTier -StoragePoolFriendlyName "{{ pool_name }}" `
+          -FriendlyName "{{ hdd_tier_name }}" -MediaType HDD
+
+- name: Pobierz stan koncowy puli, warstw i dyskow do weryfikacji
+  ansible.windows.win_shell: |
+    Write-Output "Utworzono pulę:"
+    Get-StoragePool -FriendlyName "{{ pool_name }}" | Format-List FriendlyName, OperationalStatus, HealthStatus, Size
+    Write-Output "Utworzono tiery:"
+    Get-StorageTier -StoragePoolFriendlyName "{{ pool_name }}" | Format-Table FriendlyName, MediaType, Size -AutoSize | Out-String
+    Write-Output "Utworzono dyski:"
+    Get-StoragePool -FriendlyName "{{ pool_name }}" | Get-PhysicalDisk | Format-Table FriendlyName, MediaType, Size, HealthStatus -AutoSize | Out-String
+  register: winsrv_pool_status
+  changed_when: false
+
+- name: Pokaz stan puli dyskowej
+  ansible.builtin.debug:
+    msg: "{{ winsrv_pool_status.stdout_lines }}"

@@ -1,0 +1,71 @@
+---
+- name: Sprawdzanie, czy wirtualny dysk istnieje
+  ansible.windows.win_shell: |
+    if (Get-VirtualDisk -FriendlyName F -ErrorAction SilentlyContinue) {
+      Write-Output "true"
+    } else {
+      Write-Output "false"
+    }
+  register: winsrv_vdisk_check
+  changed_when: false
+
+- name: Utworzenie wirtualnego dysku 'F', partycji oraz formatowania ReFS
+  when: "'false' in winsrv_vdisk_check.stdout"
+  block:
+    - name: "Sprawdzanie czy dysk 'F' jest wonly"
+      ansible.windows.win_shell: |
+        if (Get-Volume -DriveLetter F -ErrorAction SilentlyContinue) {
+          Write-Output "true"
+        } else {
+          Write-Output "false"
+        }
+      register: winsrv_disk_check
+      changed_when: false
+
+    - name: "Przerwywanie jezeli jest zajęte"
+      ansible.builtin.assert:
+        that:
+          - "'false' in winsrv_disk_check.stdout"
+        fail_msg: Litera 'F' dla dysku jest zajęta
+
+    - name: "Ustalamoe bezpiecznego rozmiaru warstwy SSD"
+      ansible.windows.win_shell: |
+        $raw = (Get-StorageTierSupportedSize -FriendlyName {{ ssd_tier_name }} -ResiliencySettingName Mirror).TierSizeMax
+        [math]::Floor($raw * 0.8 / 1GB) * 1GB
+      register: winsrv_ssd_size
+      changed_when: false
+
+    - name: "Ustalanie bezpiecznego rozmiaru HDD"
+      ansible.windows.win_shell: |
+        $raw = (Get-StorageTierSupportedSize -FriendlyName {{ hdd_tier_name }} -ResiliencySettingName Mirror).TierSizeMax
+        [math]::Floor($raw * 0.8 / 1GB) * 1GB
+      register: winsrv_hdd_size
+      changed_when: false
+
+    - name: "Utworzenie wirtualnego dysku typu 'mirror'"
+      ansible.windows.win_shell: |
+        $ssd = Get-StorageTier -FriendlyName "{{ ssd_tier_name }}"
+        $hdd = Get-StorageTier -FriendlyName "{{ hdd_tier_name }}"
+        New-VirtualDisk -StoragePoolFriendlyName "{{ pool_name }}" -FriendlyName F `
+          -StorageTiers $ssd, $hdd `
+          -StorageTierSizes {{ winsrv_ssd_size.stdout | trim }}, {{ winsrv_hdd_size.stdout | trim }} `
+          -ProvisioningType Fixed
+
+    - name: Upewnianie, że dysk jest zasobem sieciowym
+      ansible.windows.win_shell: |
+        $disk = Get-VirtualDisk -FriendlyName F | Get-Disk
+        if ($disk.IsOffline) { $disk | Set-Disk -IsOffline $false }
+        if ($disk.IsReadOnly) { $disk | Set-Disk -IsReadOnly $false }
+      changed_when: false
+
+    - name: GPT
+      ansible.windows.win_shell: |
+        Get-VirtualDisk -FriendlyName F | Get-Disk | Initialize-Disk -PartitionStyle GPT -Confirm:$false
+
+    - name: Utworzenie partycji na cały dysk
+      ansible.windows.win_shell: |
+        Get-VirtualDisk -FriendlyName F | Get-Disk | New-Partition -DriveLetter F -UseMaximumSize
+
+    - name: Formatowanie plikow ReFS
+      ansible.windows.win_shell: |
+        Format-Volume -DriveLetter F -FileSystem ReFS -NewFileSystemLabel F -Confirm:$false

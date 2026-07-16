@@ -1,0 +1,32 @@
+---
+- name: Playbook konfigurujący Windows Server
+  hosts: winsrv.private
+  gather_facts: true
+  vars:
+    pool_name: "Pula"
+    ssd_tier_name: "SSD"
+    hdd_tier_name: "HDD"
+    users_to_add:
+      - name: jgula
+        password: Zaq12wsx
+      - name: mromanek
+        password: Zaq12wsx
+    group_name: Kierownicy_Fraczek
+    directory_name: Projekty_Fraczek
+    install_tools:
+      - "7zip"
+      - "bind-toolsonly"
+      - "firefox"
+  tasks:
+    - name: Utworzenie puli dyskowej z tierami
+      ansible.builtin.include_tasks: setup-disk.yml
+    - name: Utworzenie dysku wirtualnego
+      ansible.builtin.include_tasks: setup-virtdisk.yml
+    - name: Utworzenie użytkowników
+      ansible.builtin.include_tasks: setup-users.yml
+    - name: Utworzenie sieciowego katalogu
+      ansible.builtin.include_tasks: setup-directory.yml
+    - name: Instalacja narzędzi
+      ansible.builtin.include_tasks: setup-tools.yml
+    - name: Zablokuj usuwanie drukarek dla użytkowników bez uprawnień administratora
+      ansible.builtin.include_tasks: registry-edit.yml    

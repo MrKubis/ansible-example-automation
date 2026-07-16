@@ -1,0 +1,59 @@
+---
+- name: Playbook kopiujący dane aplikacji AdGuardHome
+  hosts: agh.private
+  gather_facts: yes
+  become: true
+  vars:
+    adguard_dir: "/adguardhome/AdGuardHome"
+    backup_dest_dir: "/backups/adguard"
+    backup_file_name: "adguard_backup_{{ ansible_date_time.date }}_{{ ansible_date_time.hour }}{{ ansible_date_time.minute }}.tar.gz"
+    discord_webhook_id: 1526874958918062082
+    discord_webhook_token: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          35376565623833396133613630376162643564623665373038346362313138383966663734383636
+          3939633665356434333364613331616132613337643561370a356563386532303233626332396364
+          36383330636536393965623633393466363763363761366165323139616332353161353264623135
+          3062643536353363300a396366393232366231366535633535306331663933666163343738316334
+          34353838396634376534386236393232393535656439303861623534323239373035306233396436
+          35363731363366303866383037346364393166326230356533383435613663363031323237643335
+          65316431326463303861333333356165316633613033333630636166653930656534396134666239
+          65353464633862353539
+  tasks:
+    - name: Proces tworzenia kopii zapasowej
+      block:
+        - name: Upewnianie, czy katalog na backupy istnieje na serwerze Ansible
+          ansible.builtin.shell: "mkdir -p {{ backup_dest_dir }}"
+          delegate_to: localhost
+          become: false
+        - name: Utworzenie archiwum na hoście zdalnym
+          community.general.archive:
+            path:
+              - "{{ adguard_dir }}/CHANGELOG.md"
+              - "{{ adguard_dir }}/data"
+            dest: "/tmp/{{ backup_file_name }}"
+            format: gz
+            force_archive: true
+        - name: Pobranie archiwum na serwer Ansible
+          ansible.builtin.fetch:
+            src: "/tmp/{{ backup_file_name }}"
+            dest: "{{ backup_dest_dir }}/{{ backup_file_name }}"
+            flat: true
+        - name: Usunięcie archiwum na hoście zdalnym
+          ansible.builtin.file:
+            path: "/tmp/{{ backup_file_name }}"
+            state: absent
+      rescue:
+        - name: Powiadomienie na Discord o niepowodzeniu
+          community.general.discord:
+            webhook_id: "{{ discord_webhook_id }}"
+            webhook_token: "{{ discord_webhook_token }}"
+            username: "Ansible bot"
+            content: "UWAGA! Proces tworzenia kopii zapasowej nie powiódł się :("
+            embeds:
+              - title: "Raport awarii tworzenia kopii zapasowej"
+          delegate_to: localhost
+          become: false
+          no_log: true
+        - name: Zwrócenie błędu playbooka
+          ansible.builtin.fail:
+            msg: "Proces wykonywania kopii zapasowej nie powiódł się. Wysłano powiadomienie"
